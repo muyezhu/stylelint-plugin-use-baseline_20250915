@@ -362,13 +362,25 @@ class SupportsRules {
 class BaselineAvailability {
   /**
    * The preferred Baseline year.
-   * @type {number}
+   * @type {number | undefined}
    */
   #baselineYear = undefined;
 
   /**
+   * The preferred Baseline month.
+   * @type {number | undefined}
+   */
+  #baselineMonth = undefined;
+
+  /**
+   * The preferred Baseline day.
+   * @type {number | undefined}
+   */
+  #baselineDay = undefined;
+
+  /**
    * The preferred Baseline status.
-   * @type {number}
+   * @type {number | undefined}
    */
   #baselineStatus = undefined;
 
@@ -376,31 +388,110 @@ class BaselineAvailability {
    * @param {string | number} availability The required level of feature availability.
    */
   constructor(availability = "widely") {
-    this.availability = availability;
+    this.availability = String(availability); // Store the original value as a string for messages
 
+    let parsedAvailability = availability;
     if (typeof availability === "number") {
-      this.#baselineYear = availability;
-    } else {
-      this.#baselineStatus =
-        availability === "widely" ? BASELINE_HIGH : BASELINE_LOW;
+      // Convert number to string for consistent parsing below, though it's mainly for direct year setting
+      parsedAvailability = String(availability);
+      this.#baselineYear = availability; // Directly set year if input is number
+    }
+
+    if (typeof parsedAvailability === "string") {
+      if (parsedAvailability === "widely") {
+        this.#baselineStatus = BASELINE_HIGH;
+      } else if (parsedAvailability === "newly") {
+        this.#baselineStatus = BASELINE_LOW;
+      } else {
+        // Try to parse as YYYY-MM-DD, YYYY-MM, or YYYY (string)
+        const dateParts = parsedAvailability.split("-").map(Number);
+
+        if (dateParts.length > 0 && !isNaN(dateParts[0])) {
+          this.#baselineYear = dateParts[0]; // This might overwrite if availability was number
+        }
+        if (dateParts.length > 1 && !isNaN(dateParts[1])) {
+          this.#baselineMonth = dateParts[1];
+        }
+        if (dateParts.length > 2 && !isNaN(dateParts[2])) {
+          this.#baselineDay = dateParts[2];
+        }
+
+        // If it was a number like 2015, #baselineYear is already set.
+        // If it was "2015", this logic sets #baselineYear.
+        // If it was "widely" or "newly", #baselineStatus is set.
+        // If it was an invalid date string (e.g. "foo") AND not "widely"/"newly":
+        if (this.#baselineStatus === undefined && this.#baselineYear === undefined) {
+          // Default to widely if the string is not recognized and not handled as a number initially
+          this.#baselineStatus = BASELINE_HIGH;
+          // Ensure this.availability reflects the default for messaging if it was an invalid string
+          if (availability !== "widely" && availability !== "newly" && typeof availability === 'string' && isNaN(parseInt(availability))) {
+            this.availability = "widely";
+          }
+        }
+      }
+    } else if (this.#baselineYear === undefined) { // Catch-all if not number or string (should not happen with defaults)
+        this.#baselineStatus = BASELINE_HIGH; // Default to widely
+        this.availability = "widely";
     }
   }
 
   /**
    * Determines whether a feature meets the required availability.
-   * @param {Object} encodedStatus A feature's encoded baseline status and year.
+   * @param {string} encodedStatus A feature's encoded baseline status and year. The year part can be YYYY or YYYY-MM-DD.
    * @returns {boolean} `true` if the feature is supported, `false` if not.
    */
   isSupported(encodedStatus) {
     const parts = encodedStatus.split(":");
-    const status = Number(parts[0]);
-    const year = Number(parts[1] || NaN);
+    const statusNumber = Number(parts[0]);
+    const featureDateString = parts[1] || "";
 
-    if (this.#baselineYear) {
-      return year <= this.#baselineYear;
+    if (this.#baselineStatus !== undefined) {
+      return statusNumber >= this.#baselineStatus;
     }
 
-    return status >= this.#baselineStatus;
+    if (this.#baselineYear === undefined) {
+      return statusNumber >= BASELINE_LOW; // Fallback if no year configured
+    }
+
+    const featureDateParts = featureDateString.split("-").map(Number);
+    const featureYear = featureDateParts[0];
+    const featureMonth = featureDateParts.length > 1 && !isNaN(featureDateParts[1]) ? featureDateParts[1] : 1;
+    const featureDay = featureDateParts.length > 2 && !isNaN(featureDateParts[2]) ? featureDateParts[2] : 1;
+
+    if (isNaN(featureYear)) {
+      return false; // Feature date is invalid
+    }
+
+    const configYear = this.#baselineYear;
+    const configMonth = this.#baselineMonth; // undefined if not set
+    const configDay = this.#baselineDay;     // undefined if not set
+
+    // Scenario 1: Config is YYYY (e.g., 2015)
+    if (configMonth === undefined && configDay === undefined) {
+      return featureYear <= configYear;
+    }
+
+    // Scenario 2: Config is YYYY-MM (e.g., "2022-03")
+    if (configMonth !== undefined && configDay === undefined) {
+      if (featureYear < configYear) return true;
+      if (featureYear > configYear) return false;
+      // Years are equal
+      return featureMonth <= configMonth;
+    }
+
+    // Scenario 3: Config is YYYY-MM-DD (e.g., "2022-03-15")
+    if (configMonth !== undefined && configDay !== undefined) {
+      if (featureYear < configYear) return true;
+      if (featureYear > configYear) return false;
+      // Years are equal
+      if (featureMonth < configMonth) return true;
+      if (featureMonth > configMonth) return false;
+      // Months are equal
+      return featureDay <= configDay;
+    }
+    
+    // Should not be reached if constructor ensures year is set for date types
+    return false; 
   }
 }
 

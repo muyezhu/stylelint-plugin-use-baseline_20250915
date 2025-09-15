@@ -46,21 +46,26 @@ function encodeBaselineStatus(status, year) {
 }
 
 /**
- * Maps the raw feature status object to a baseline status ID and year.
+ * Maps the raw feature status object to a baseline status ID and date string.
  * @param {Object} status The raw feature status object.
- * @returns {Object} An object containing the baseline status and year.
+ * @returns {string} An encoded string containing the baseline status and date (YYYY-MM-DD or YYYY).
  */
 function mapFeatureStatus(status) {
-  let baselineYear;
+  let baselineDateString = "";
 
-  // extract the year part YYYY from the date formatted YYYY-MM-DD
-  if (status.baseline_low_date?.startsWith("≤")) {
-    baselineYear = Number(status.baseline_low_date.slice(1, 5));
-  } else {
-    baselineYear = Number(status.baseline_low_date?.slice(0, 4));
+  if (status.baseline_low_date) {
+    if (status.baseline_low_date.startsWith("≤")) {
+      // Handle cases like "≤2022-03-15" - take the date part
+      baselineDateString = status.baseline_low_date.slice(1);
+    } else {
+      baselineDateString = status.baseline_low_date; // Expects YYYY-MM-DD or YYYY
+    }
   }
 
-  return encodeBaselineStatus(baselineIds.get(status.baseline), baselineYear);
+  // If baselineDateString is just a year (e.g., "2022"), it's fine.
+  // If it's YYYY-MM-DD, it's also fine.
+  // The encodeBaselineStatus function will handle appending this string.
+  return encodeBaselineStatus(baselineIds.get(status.baseline), baselineDateString);
 }
 
 /**

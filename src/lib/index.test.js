@@ -414,6 +414,195 @@ testRule({
   accept: [{ code: ".foo { backdrop-filter: blur(10px); }" }],
 });
 
+// Tests for YYYY-MM-DD and YYYY-MM formats
+testRule({
+  plugins: [plugin],
+  ruleName,
+  config: [
+    true,
+    {
+      available: "2021-01-01", // Feature `text-decoration-thickness` (used in reject) has baseline_low_date: "2021-03-04"
+    },
+  ],
+  accept: [
+    {
+      code: "div { color: red; }", // color is widely available
+      description: "Supported property (YYYY-MM-DD)",
+    },
+  ],
+  reject: [
+    {
+      code: "div { text-decoration-thickness: 1px; }", // Available 2021-03-04
+      description: "Unsupported property (YYYY-MM-DD before feature availability)",
+      message: messages.notBaselineProperty(
+        "text-decoration-thickness",
+        "2021-01-01",
+      ),
+      line: 1,
+      column: 7,
+      endLine: 1,
+      endColumn: 32,
+    },
+  ],
+});
+
+testRule({
+  plugins: [plugin],
+  ruleName,
+  config: [
+    true,
+    {
+      available: "2022-03-15", // Feature `text-decoration-thickness` became available 2021-03-04
+    },
+  ],
+  accept: [
+    {
+      code: "div { text-decoration-thickness: 1px; }",
+      description: "Supported property (YYYY-MM-DD on feature availability date)",
+    },
+  ],
+});
+
+testRule({
+  plugins: [plugin],
+  ruleName,
+  config: [
+    true,
+    {
+      available: "2021-03", // `text-decoration-thickness` (2022-03-15), `text-emphasis` (2022-03-03)
+    },
+  ],
+  accept: [
+    {
+      code: "div { text-decoration-thickness: 1px; }",
+      description: "Supported property (YYYY-MM after feature availability)",
+    },
+  ],
+  reject: [
+    {
+      code: "div { text-emphasis: filled ; }", // text-emphasis available 2022-03-03
+      description: "Unsupported property (YYYY-MM before feature availability)",
+      message: messages.notBaselineProperty("text-emphasis", "2021-03"),
+      line: 1,
+      column: 7,
+      endLine: 1,
+      endColumn: 20,
+    },
+  ],
+});
+
+testRule({
+  plugins: [plugin],
+  ruleName,
+  config: [
+    true,
+    {
+      available: "2021-01", // Feature `text-decoration-thickness` became available 2021-03-04
+    },
+  ],
+  reject: [
+    {
+      code: "div { text-decoration-thickness: 1px; }",
+      description: "Unsupported property (YYYY-MM before feature availability month)",
+      message: messages.notBaselineProperty(
+        "text-decoration-thickness",
+        "2021-01",
+      ),
+      line: 1,
+      column: 7,
+      endLine: 1,
+      endColumn: 32,
+    },
+  ],
+});
+
+testRule({
+  plugins: [plugin],
+  ruleName,
+  config: [
+    true,
+    {
+      // baseline-data.js has "text-combine-upright" with "10:2022-03-14"
+      available: "2022-03-13",
+    },
+  ],
+  reject: [
+    {
+      code: "p { text-combine-upright: all; }",
+      description: "Unsupported property (YYYY-MM-DD, day before availability)",
+      message: messages.notBaselineProperty("text-combine-upright", "2022-03-13"),
+      line: 1,
+      column: 5,
+      endLine: 1,
+      endColumn: 25,
+    },
+  ],
+});
+
+testRule({
+  plugins: [plugin],
+  ruleName,
+  config: [
+    true,
+    {
+      available: "2023-11-29",
+    },
+  ],
+  accept: [
+    {
+      code: "p { text-box-trim: both; }",
+      description: "Supported property (YYYY-MM-DD, day of availability)",
+    },
+  ],
+});
+
+testRule({
+  plugins: [plugin],
+  ruleName,
+  config: [
+    true,
+    {
+      available: "2023-12",
+    },
+  ],
+  accept: [
+    {
+      code: "p { text-box-trim: both; }",
+      description: "Supported property (YYYY-MM, month after availability)",
+    },
+  ],
+});
+
+
+testRule({
+  plugins: [plugin],
+  ruleName,
+  config: [
+    true,
+    {
+      available: "invalid-date-string", // Should default to 'widely'
+    },
+  ],
+  accept: [
+    {
+      code: "div { color: red; }",
+      description: "Supported widely (invalid date string)",
+    },
+  ],
+  reject: [
+    {
+      code: "div { scroll-timeline-name:टन; }", // Not 'widely' available
+      description: "Unsupported property (invalid date string defaults to widely)",
+        message: messages.notBaselineProperty("scroll-timeline-name", "widely"), // Adjusted expected message
+      line: 1,
+      column: 7,
+      endLine: 1,
+      endColumn: 27,
+    },
+  ],
+});
+
+
 testRule({
   plugins: [plugin],
   ruleName,
